@@ -109,9 +109,9 @@ public static class Compatibility
             throw new InvalidDataException("Metadata input exceeds its aggregate limit.");
         using var fingerprint = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var hashes=new Dictionary<string,string>();
-        foreach(var recovery in inputs.Where(p=>p.Key.StartsWith("config/NivalisUnofficialPatch/Recovery/",StringComparison.OrdinalIgnoreCase)&&p.Key.EndsWith("/journal.json",StringComparison.OrdinalIgnoreCase)).ToArray())
+        var recoveries=RecoveryGenerations(inputs,findings);
+        foreach(var (_,generation) in recoveries)
         {
-            var generation=NivalisRecovery.RecoveryFiles.Read(recovery.Value);
             if(generation.State=="Complete"&&!string.IsNullOrEmpty(generation.SaveDirectory))
             {
                 string native=NivalisRecovery.RecoveryFiles.Under(generation.SaveDirectory,generation.PublishedSlot+".sav");
@@ -122,12 +122,9 @@ public static class Compatibility
         string nativeHash = hashes["game/GameAssembly.dll"];
         string provenance = BindingProvenance.Verify(game, Check, selected.GetValueOrDefault("config/BepInEx.cfg"));
         if (provenance.Length != 0 && selected.Keys.Any(k => k.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || k.EndsWith(".asi", StringComparison.OrdinalIgnoreCase))) findings.Add(new("BindingsUnverified", "Error", "BepInEx bindings", "Current recognized generation fingerprint", provenance, true));
-        var recoveries=inputs.Where(p=>p.Key.StartsWith("config/NivalisUnofficialPatch/Recovery/",StringComparison.OrdinalIgnoreCase)&&p.Key.EndsWith("/journal.json",StringComparison.OrdinalIgnoreCase)).ToArray();
-        if(recoveries.Length>64)throw new InvalidDataException("Too many recovery generations; inspection stopped.");
-        foreach (var recovery in recoveries)
+        foreach (var (journal,generation) in recoveries)
         {
-            var generation = NivalisRecovery.RecoveryFiles.Read(recovery.Value);
-            string folder=Path.GetDirectoryName(recovery.Value)!,config=Path.GetFullPath(Path.Combine(folder,"../../.."));
+            string folder=Path.GetDirectoryName(journal)!,config=Path.GetFullPath(Path.Combine(folder,"../../.."));
             string saves=generation.SaveDirectory;
             if(string.IsNullOrEmpty(saves)&&OperatingSystem.IsWindows())saves=Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"../LocalLow/Ion Lands/Nivalis Nights"));
             var publication=NivalisRecovery.RecoveryPublication.Inspect(saves,config,folder);
@@ -242,7 +239,7 @@ public static class Compatibility
         foreach (var file in selected.Where(p => p.Key.EndsWith(".asi", StringComparison.OrdinalIgnoreCase))) findings.Add(new("NativeContractUnverified", "Error", file.Key, "Declared native contract", "ASI compatibility cannot be inferred", true));
         findings = findings.Distinct().ToList();
         foreach(var input in inputs){Check();string actual=FileSafety.Hash(input.Value);if(actual!=hashes[input.Key])findings.Add(new("ChangedInspectionInput","Error",input.Key,hashes[input.Key],actual,false));fingerprint.AppendData(Encoding.UTF8.GetBytes("recheck/"+input.Key+"\0"+actual+"\n"));}
-        var status = findings.Any(f => f.Code is "MissingMember" or "UnsupportedNativeBuild" or "AmbiguousAssembly" or "AssemblyTooLarge" or "MalformedRequirements" or "PendingSaveRecovery" or "MissingRecoveryOwner" or "ChangedInspectionInput") ? CompatibilityStatus.Incompatible
+        var status = findings.Any(f => f.Code is "MissingMember" or "UnsupportedNativeBuild" or "AmbiguousAssembly" or "AssemblyTooLarge" or "MalformedRequirements" or "PendingSaveRecovery" or "InvalidSaveRecovery" or "MissingRecoveryOwner" or "ChangedInspectionInput") ? CompatibilityStatus.Incompatible
             : findings.Any(f => f.Code.EndsWith("Unverified", StringComparison.Ordinal)) ? CompatibilityStatus.Unverified : CompatibilityStatus.CheckedContractsPassed;
         fingerprint.AppendData(Encoding.UTF8.GetBytes(snapshot.ProfileFingerprint + "\n" + string.Join("\n", findings)));
         return new(1, snapshot.Installed ? "Play" : "Apply", Convert.ToHexString(fingerprint.GetHashAndReset()), status, findings.AsReadOnly(),identities.AsReadOnly());
@@ -251,6 +248,31 @@ public static class Compatibility
     {
         string? name=type.Scope switch{AssemblyNameReference assembly=>assembly.Name,ModuleDefinition module=>module.Assembly?.Name.Name,_=>null};
         return name!=null&&!(name.StartsWith("System",StringComparison.Ordinal)||name.StartsWith("Microsoft.Win32.",StringComparison.Ordinal)||name is "mscorlib" or "netstandard" or "Microsoft.CSharp");
+    }
+    // Save-recovery generations are Recovery/<id>/journal.json. Deeper journals, such as Unofficial Patch's
+    // ManagerRevision/<id>/journal.json, belong to other in-game recoveries and are not generations.
+    // A generation schema other than 1 comes from another Unofficial Patch version: warn and leave it to
+    // that version. A schema-one generation that is unreadable or invalid still blocks Apply.
+    private static List<(string Journal,NivalisRecovery.RecoveryGeneration Generation)> RecoveryGenerations(IDictionary<string,string> inputs,List<CompatibilityFinding> findings)
+    {
+        const string prefix="config/NivalisUnofficialPatch/Recovery/",suffix="/journal.json";
+        var journals=inputs.Where(p=>p.Key.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)&&p.Key.EndsWith(suffix,StringComparison.OrdinalIgnoreCase)&&p.Key.Length>prefix.Length+suffix.Length&&!p.Key[prefix.Length..^suffix.Length].Contains('/')).ToArray();
+        if(journals.Length>64)throw new InvalidDataException("Too many recovery generations; inspection stopped.");
+        var generations=new List<(string,NivalisRecovery.RecoveryGeneration)>();
+        foreach(var journal in journals)
+        {
+            string id=journal.Key[prefix.Length..^suffix.Length];
+            try
+            {
+                NivalisRecovery.RecoveryFiles.RequireSize(journal.Value,32*1024*1024,"Recovery record exceeds its size limit.");
+                int schema=SaveRecoveryJournals.Schema(journal.Value);
+                if(schema!=1){findings.Add(new("RecoveryGenerationSkipped","Warning","Save recovery","Recovery generation schema 1",id+": schema "+(schema<0?"missing":schema.ToString())+"; written by another Unofficial Patch version and left to that version",true));continue;}
+                generations.Add((journal.Value,NivalisRecovery.RecoveryFiles.Read(journal.Value)));
+            }
+            catch(Exception error) when(error is InvalidDataException or System.Text.Json.JsonException or InvalidOperationException or FormatException)
+            { findings.Add(new("InvalidSaveRecovery","Error","Save recovery","Valid recovery generation journal",id+": "+error.Message,false)); }
+        }
+        return generations;
     }
     private static bool ArchivedRecoveryInput(string key)
     {
@@ -268,6 +290,31 @@ public static class Compatibility
         public AssemblyDefinition Resolve(AssemblyNameReference name) => Resolve(name, new());
         public AssemblyDefinition Resolve(AssemblyNameReference name, ReaderParameters parameters) => assemblies.TryGetValue(name.Name, out var value) ? value : throw new AssemblyResolutionException(name);
         public void Dispose() { }
+    }
+}
+
+// Save-recovery journal schema checks shared by the Apply inspection and Maintenance.
+public static class SaveRecoveryJournals
+{
+    // The journal's Schema (or legacy Version) value, or -1 when it has none. Unreadable journals throw.
+    public static int Schema(string journal)
+    {
+        NivalisRecovery.RecoveryFiles.RequireSize(journal,32*1024*1024,"Recovery record exceeds its size limit.");
+        var data=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(journal)) as System.Text.Json.Nodes.JsonObject??throw new InvalidDataException("Recovery journal is not a JSON object.");
+        return NivalisRecovery.RecoveryFiles.SchemaOf(data);
+    }
+    // Interrupted schema-one generations under root. Generations in another schema belong to another
+    // Unofficial Patch version and are returned as skipped ids; damaged schema-one journals still throw.
+    public static (NivalisRecovery.RecoveryGeneration[] Interrupted,string[] Skipped) Interrupted(string saves,string config,string root)
+    {
+        var interrupted=new List<NivalisRecovery.RecoveryGeneration>();var skipped=new List<string>();
+        foreach(string folder in NivalisRecovery.RecoveryPublication.Directories(root).Where(d=>File.Exists(Path.Combine(d,"journal.json"))))
+        {
+            if(Schema(Path.Combine(folder,"journal.json"))!=1){skipped.Add(Path.GetFileName(folder));continue;}
+            var result=NivalisRecovery.RecoveryPublication.Inspect(saves,config,folder);
+            if(result.State==NivalisRecovery.RecoveryPublicationState.Interrupted)interrupted.Add(result.Generation);
+        }
+        return (interrupted.ToArray(),skipped.ToArray());
     }
 }
 

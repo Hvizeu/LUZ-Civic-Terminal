@@ -75,6 +75,7 @@ try
     PluginDependencyChecks.Run(root, Check, Reject);
     RecoveryChecks.Run(root, Check, Reject);
     CompatibilityRecoveryChecks.Run(root, Check, Reject);
+    RecoveryJournalScopeChecks.Run(root, Check, Reject);
     CorpSecChecks.Run(root, Check, Reject);
     if (args.Contains("--object-framework")) ObjectFrameworkCorpSecChecks.Run(root, Check);
     else Console.WriteLine("NOT RUN: optional Object Framework workspace check (use --object-framework with both built editions). Independent CorpSec fixtures ran above.");

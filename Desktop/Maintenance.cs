@@ -80,8 +80,10 @@ public sealed partial class MainWindow
         string config=FileSafety.PortableDestination(library.State.GameFolder,"BepInEx/config");
         string root=Path.Combine(config,"NivalisUnofficialPatch","Recovery");
         var source=(await OpenFiles("Select an existing save from the same save directory",false,"*.sav")).FirstOrDefault();if(source==null)return;
-        var pending=NivalisRecovery.RecoveryPublication.Directories(root).Where(d=>File.Exists(Path.Combine(d,"journal.json"))).Select(d=>NivalisRecovery.RecoveryPublication.Inspect(Path.GetDirectoryName(source)!,config,d)).Where(r=>r.State==NivalisRecovery.RecoveryPublicationState.Interrupted).Select(r=>r.Generation).ToArray();
-        if(pending.Length==0){await Notice("Save recovery","No interrupted saved-data recovery was found.");return;}
+        var (pending,skipped)=SaveRecoveryJournals.Interrupted(Path.GetDirectoryName(source)!,config,root);
+        string other=skipped.Length==0?"":"\n\n"+skipped.Length+" recovery record(s) from another Unofficial Patch version were left unchanged for that version: "+string.Join(", ",skipped);
+        if(pending.Length==0){await Notice("Save recovery","No interrupted saved-data recovery was found."+other);return;}
+        if(other.Length!=0)await Notice("Save recovery",other.TrimStart('\n'));
         var selected=await Pick("Interrupted recovery",pending.Select(g=>new Choice(g.Id,g.SourceSlot+" · "+g.State)).ToList());if(selected==null)return;
         var mode=await Pick("Recovery action",new List<Choice>{new("resume","Restore and prepare another explicit attempt"),new("abandon","Restore and abandon an unpublished recovery")});if(mode==null)return;
         bool abandon=mode=="abandon";
