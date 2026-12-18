@@ -251,7 +251,7 @@ public static class RecoveryFiles {
             var data = JsonNode.Parse(File.ReadAllText(file))?.AsObject()
                 ?? throw new InvalidDataException("Invalid companion.");
             int schema = SchemaOf(data);
-            if (pair.Value == "hauling" ? schema is < 1 or > 4 : pair.Value == "city" ? schema is < 1 or > 3 : schema is < 2 or > 4) {
+            if (pair.Value == "hauling" ? schema is < 1 or > 4 : pair.Value == "city" ? schema is < 1 or > 3 : schema is < 2 or > 5) {
                 throw new InvalidDataException("Unsupported companion schema: " + pair.Key);
             }
             string companionRevision = (string?)data["Revision"] ?? "";
@@ -278,7 +278,7 @@ public static class RecoveryFiles {
                         ?? throw new InvalidDataException("Invalid manager companion backup: " + pair.Key);
                     int backupSchema = SchemaOf(backupData);
                     string backupRevision = (string?)backupData["Revision"] ?? "";
-                    if (backupSchema is < 2 or > 4 || !IsHash(backupRevision)) {
+                    if (backupSchema is < 2 or > 5 || !IsHash(backupRevision)) {
                         throw new InvalidDataException("Unsupported or malformed manager companion backup: " + pair.Key);
                     }
                     if (backupRevision == revision) {

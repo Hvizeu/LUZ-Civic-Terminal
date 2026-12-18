@@ -131,7 +131,7 @@ public static class RecoveryPublication {
                 var document = JsonNode.Parse(File.ReadAllText(path))?.AsObject()
                     ?? throw new InvalidDataException("Invalid recovery companion.");
                 int schema = RecoveryFiles.SchemaOf(document);
-                if (pair.Value == "city" ? schema is < 1 or > 3 : schema is < 2 or > 4) {
+                if (pair.Value == "city" ? schema is < 1 or > 3 : schema is < 2 or > 5) {
                     throw new InvalidDataException("Unsupported recovered companion schema: " + pair.Key);
                 }
                 if ((string?)document["Revision"] != receipt.OutputHash) {

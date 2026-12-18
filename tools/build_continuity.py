@@ -13,6 +13,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 LOADER_URL = 'https://builds.bepinex.dev/projects/bepinex_be/788/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788%2B5b766a3.zip'
 LOADER_HASH = '46CF1EF802BDF8CB6587FC1E4D98F7AF1073A60487B39A64E230E6F6E4C23AEC'
+# Runtime identities only. be.788 stays the compiler input; the payload binds to be.793 unchanged.
+LOADERS = {'be788': LOADER_HASH, 'be793': 'BD556379B6AD83F5FDC57B768776C1138BAD45EEF491D18F832806D5F1FFECAE'}
 
 def digest(path):
     with path.open('rb') as stream:
@@ -45,9 +47,15 @@ def catalog():
         ('27102718-be788', 'A1961E9AA888976892AE0B23C0BCC5DE266C1E5E94F523EC333077A6191E8156',
          'E0127CB5DEF25CB0F4BC205FC7BB3D87D16D7639B78D7B66184A5BE5AAC26663'),
         ('27285797-be788', '01BF1B7DFE97052EA9B5DF7456380D2061FF6EBE47DD95A9B2CEF28997F50999',
-         '4FC5579248BA8FA8D3C3A27B508289F86E6A9B7B399B59340822E40234382BEA')]
-    return dict(Schema=1, Version='0.2.7', Builds=[dict(Id=build_id, Identity=dict(
-        Native=native, Metadata=metadata, Loader=LOADER_HASH), Capabilities=rules)
+         '4FC5579248BA8FA8D3C3A27B508289F86E6A9B7B399B59340822E40234382BEA'),
+        ('27472720-be788', '65833AD2417ECE16DDFCFC134B910502B69486A93C5DB51327911D98163CE305',
+         'F893F591E4DF31A910DC9B75C6BF69F438F0E0FFB66D83B54C24D2789C61095E'),
+        ('27285797-be793', '01BF1B7DFE97052EA9B5DF7456380D2061FF6EBE47DD95A9B2CEF28997F50999',
+         '4FC5579248BA8FA8D3C3A27B508289F86E6A9B7B399B59340822E40234382BEA'),
+        ('27472720-be793', '65833AD2417ECE16DDFCFC134B910502B69486A93C5DB51327911D98163CE305',
+         'F893F591E4DF31A910DC9B75C6BF69F438F0E0FFB66D83B54C24D2789C61095E')]
+    return dict(Schema=1, Version='0.2.8', Builds=[dict(Id=build_id, Identity=dict(
+        Native=native, Metadata=metadata, Loader=LOADERS[build_id.split('-')[1]]), Capabilities=rules)
         for build_id, native, metadata in identities])
 
 def maintained_support():
@@ -61,7 +69,7 @@ def maintained_support():
         module('hvizeu.nivalis.slowdays', 'NivalisSlowDays', 'bettertime', 'Better Time', ['module', 'clock']),
         module('hvizeu.nivalis.unofficialpatch', 'NivalisUnofficialPatch', 'unofficialpatch', 'Nivalis Unofficial Patch', ['module', 'inventory-transactions'], [
             companion('config', 'NivalisUnofficialPatch/Hauling/{slot}.json', 'sha256', minimum=1, maximum=4),
-            companion('config', 'NivalisUnofficialPatch/ManagerPolicies/{slot}.json', 'sha256', minimum=2, maximum=4)]),
+            companion('config', 'NivalisUnofficialPatch/ManagerPolicies/{slot}.json', 'sha256', minimum=2, maximum=5)]),
         module('hvizeu.nivalis.expanded', 'NivalisExpanded', 'expanded', 'Nivalis Expanded', ['module']),
         module('hvizeu.nivalis.citylife', 'NivalisCityLife', 'citylife', 'Nivalis City Life', ['module'], [
             companion('config', 'NivalisCityLife/Saves/{slot}.json', 'sha256-upper', minimum=1, maximum=3)]),

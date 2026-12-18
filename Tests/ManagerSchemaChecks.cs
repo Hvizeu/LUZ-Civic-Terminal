@@ -30,14 +30,14 @@ internal static class ManagerSchemaChecks
         string preservationHash = RecoveryFiles.Hash(preservationNative);
         var rule = Companions.ForSlot("Manager Schema Preservation").Single(item => item.Relative.Contains("ManagerPolicies", StringComparison.Ordinal));
         string preservationCompanion = Path.Combine(root, "manager-preservation.json");
-        foreach (int schema in new[] { 2, 3, 4 })
+        foreach (int schema in new[] { 2, 3, 4, 5 })
         {
             WriteManager(preservationCompanion, schema, preservationHash);
             Companions.Validate(preservationCompanion, rule, preservationHash);
             check(true, $"continuity preservation accepts manager schema {schema}");
         }
-        WriteManager(preservationCompanion, 5, preservationHash);
-        Reject(() => Companions.Validate(preservationCompanion, rule, preservationHash), check, "continuity preservation rejects manager schema 5");
+        WriteManager(preservationCompanion, 6, preservationHash);
+        Reject(() => Companions.Validate(preservationCompanion, rule, preservationHash), check, "continuity preservation rejects manager schema 6");
         File.WriteAllText(preservationCompanion, "{\"Version\":");
         Reject(() => Companions.Validate(preservationCompanion, rule, preservationHash), check, "continuity preservation rejects malformed manager state");
 
@@ -48,14 +48,14 @@ internal static class ManagerSchemaChecks
         string sourceHash = RecoveryFiles.Hash(sourceNative);
         string sourceCompanion = Path.Combine(config, "NivalisUnofficialPatch", "ManagerPolicies", Key(sourceSlot) + ".json");
         RecoveryGeneration? generation = null;
-        foreach (int schema in new[] { 2, 3, 4 })
+        foreach (int schema in new[] { 2, 3, 4, 5 })
         {
             WriteManager(sourceCompanion, schema, sourceHash);
             generation = RecoveryFiles.Inspect(saves, config, sourceSlot);
             check(generation.Companions.Values.Contains("manager"), $"recovery generation accepts manager schema {schema}");
         }
-        WriteManager(sourceCompanion, 5, sourceHash);
-        Reject(() => RecoveryFiles.Inspect(saves, config, sourceSlot), check, "recovery generation rejects manager schema 5");
+        WriteManager(sourceCompanion, 6, sourceHash);
+        Reject(() => RecoveryFiles.Inspect(saves, config, sourceSlot), check, "recovery generation rejects manager schema 6");
         File.WriteAllText(sourceCompanion, "{\"Version\":");
         Reject(() => RecoveryFiles.Inspect(saves, config, sourceSlot), check, "recovery generation rejects malformed manager state");
 
@@ -68,14 +68,14 @@ internal static class ManagerSchemaChecks
         generation.OutputHash = RecoveryFiles.Hash(publishedNative);
         string sourceRelative = generation.Companions.Single(item => item.Value == "manager").Key;
         string publishedCompanion = RecoveryFiles.Under(config, RecoveryFiles.TargetCompanion(generation, sourceRelative));
-        foreach (int schema in new[] { 2, 3, 4 })
+        foreach (int schema in new[] { 2, 3, 4, 5 })
         {
             WriteManager(publishedCompanion, schema, generation.OutputHash);
             RecoveryPublication.VerifyOutputs(saves, config, generation);
             check(true, $"recovery publication accepts manager schema {schema}");
         }
-        WriteManager(publishedCompanion, 5, generation.OutputHash);
-        Reject(() => RecoveryPublication.VerifyOutputs(saves, config, generation), check, "recovery publication rejects manager schema 5");
+        WriteManager(publishedCompanion, 6, generation.OutputHash);
+        Reject(() => RecoveryPublication.VerifyOutputs(saves, config, generation), check, "recovery publication rejects manager schema 6");
         File.WriteAllText(publishedCompanion, "{\"Version\":");
         Reject(() => RecoveryPublication.VerifyOutputs(saves, config, generation), check, "recovery publication rejects malformed manager state");
 
@@ -110,6 +110,11 @@ internal static class ManagerSchemaChecks
         string backupRelative = repairWithBackup.Companions.Single(item => item.Value == "manager-reset-backup").Key;
         check(RecoveryFiles.Hash(RecoveryFiles.Under(backupFolder, "source/" + backupRelative)) == RecoveryFiles.Hash(repairCompanion + ".bak"),
             "stale manager backup is retained as immutable recovery evidence");
+        WriteManager(repairCompanion + ".bak", 5, oldRevision);
+        check(RecoveryFiles.Inspect(saves, config, repairSlot).Companions.Values.Count(owner => owner == "manager-reset-backup") == 1,
+            "schema 5 manager backup is accepted for reset repair");
+        WriteManager(repairCompanion + ".bak", 6, oldRevision);
+        Reject(() => RecoveryFiles.Inspect(saves, config, repairSlot), check, "manager backup schema 6 is rejected");
         WriteManager(repairCompanion + ".bak", 4, newRevision);
         Reject(() => RecoveryFiles.Inspect(saves, config, repairSlot), check, "matching manager backup takes precedence over reset repair");
         File.WriteAllText(repairCompanion + ".bak", "{\"Version\":");

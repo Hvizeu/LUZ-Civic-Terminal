@@ -32,6 +32,9 @@ internal static class ContinuityChecks
         reject(() => catalog.Require(identity with { Native = "unknown" }), "unknown native layout blocks continuity");
         reject(() => catalog.Require(identity with { Metadata = "stale" }), "stale metadata blocks continuity");
         reject(() => catalog.Require(identity with { Loader = "changed" }), "unsupported loader blocks continuity");
+        var loaderCatalog = new AdapterCatalog { Version = "0.2.8", Builds = new[] { new AdapterBuild("current-be788", currentIdentity, capabilities), new AdapterBuild("current-be793", currentIdentity with { Loader = "loader-b" }, capabilities) } };
+        check(loaderCatalog.Require(currentIdentity).Id == "current-be788" && loaderCatalog.Require(currentIdentity with { Loader = "loader-b" }).Id == "current-be793", "each catalogued loader selects its own adapter for the same native build");
+        reject(() => loaderCatalog.Require(currentIdentity with { Loader = "loader-c" }), "an uncatalogued loader still blocks a catalogued native build");
         check(catalog.Resolve(identity, new HashSet<string> { "core/save" }).Single(c => c.Owner == "citylife").State == CapabilityState.Blocked, "missing save capability blocks dependent modules");
         string unchangedClient = SafeFiles.Key("unchanged migrated DLL");
         catalog.Builds[0] = catalog.Builds[0] with { Grants = new[] { new ConsumerGrant("NivalisSlowDays", unchangedClient, "previous-native", "previous-metadata", SafeFiles.Key("reviewed member and native layout qualification")) } };
